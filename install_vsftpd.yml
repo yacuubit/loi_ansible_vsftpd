@@ -1,0 +1,35 @@
+- name: Installeer en start vsftpd op Linux-servers
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    ftp_package: vsftpd
+    ftp_service: vsftpd
+
+  tasks:
+    - name: Controleer of de OS-familie wordt ondersteund
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] in ['Debian', 'RedHat']
+        fail_msg: "Dit playbook ondersteunt alleen Debian- en RedHat-families."
+
+    - name: Installeer vsftpd op Ubuntu of Debian
+      ansible.builtin.apt:
+        name: "{{ ftp_package }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Installeer vsftpd op Red Hat of CentOS
+      ansible.builtin.package:
+        name: "{{ ftp_package }}"
+        state: present
+      when: ansible_facts['os_family'] == 'RedHat'
+
+    - name: Start vsftpd en schakel automatisch starten in
+      ansible.builtin.service:
+        name: "{{ ftp_service }}"
+        state: started
+        enabled: true
