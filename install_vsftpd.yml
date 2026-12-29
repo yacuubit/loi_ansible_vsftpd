@@ -6,6 +6,7 @@
   vars:
     ftp_package: vsftpd
     ftp_service: vsftpd
+    ftp_port: 21 
 
   tasks:
     - name: Controleer of de OS-familie wordt ondersteund
@@ -33,3 +34,18 @@
         name: "{{ ftp_service }}"
         state: started
         enabled: true
+    - name: Open FTP-poort in ufw op Ubuntu of Debian
+      community.general.ufw:
+        rule: allow
+        port: "{{  ftp_port  }}"
+        proto: tcp
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Open FTP-poort in firewalld op Red Hat of CentOS
+      ansible.posix.firewalld:
+        port: "{{ ftp_port  }}/tcp"
+        permanent: true
+        immediate: true
+        state: enabled
+      when: ansible_facts['os_family'] == 'RedHat'
+

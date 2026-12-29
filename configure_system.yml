@@ -1,0 +1,73 @@
+- name: Configureer Linux-servers voor gebruik in de organisatie
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars_files:
+    - vars/vault.yml
+
+  vars:
+    ssh_service: "{{ 'ssh' if ansible_facts['os_family'] == 'Debian' else 'sshd' }}"
+    bashrc_file: "{{ '/etc/bash.bashrc' if ansible_facts['os_family'] == 'Debian' else '/etc/bashrc' }}"
+    admin_group: beheerders
+
+  tasks:
+    - name: Controleer of de OS-familie wordt ondersteund
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] in ['Debian', 'RedHat']
+        fail_msg: "Dit playbook ondersteunt alleen Debian- en RedHat-families."
+
+    - name: Blokkeer aanmelden als root via SSH
+      ansible.builtin.copy:
+        content: "PermitRootLogin no\n"
+        dest: /etc/ssh/sshd_config.d/00-geen-root-login.conf
+        owner: root
+        group: root
+        mode: "0600"
+        validate: /usr/sbin/sshd -t -f %s
+      notify: Herstart SSH
+
+    - name: Plaats de MOTD met systeeminformatie
+      ansible.builtin.template:
+        src: motd.j2
+        dest: /etc/motd
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Maak de groep beheerders aan
+      ansible.builtin.group:
+        name: "{{ admin_group }}"
+        state: present
+
+    - name: Geef de groep beheerders sudo-rechten met wachtwoord
+      ansible.builtin.lineinfile:
+        path: /etc/sudoers
+        regexp: '^%{{ admin_group }}\s'
+        line: "%{{ admin_group }} ALL=(ALL:ALL) ALL"
+        state: present
+        backup: true
+        validate: /usr/sbin/visudo -cf %s
+
+    - name: Maak de alias t aan voor alle gebruikers
+      ansible.builtin.lineinfile:
+        path: "{{ bashrc_file }}"
+        regexp: '^alias t='
+        line: >-
+          alias t="date '+Current date: %d %m %Y %nCurrent time: %H:%M:%S'"
+        state: present
+
+    - name: Maak de gebruiker louis aan
+      ansible.builtin.user:
+        name: louis
+        password: "{{ louis_password | password_hash('sha512', louis_salt) }}"
+        shell: /bin/bash
+        state: present
+      no_log: true
+
+  handlers:
+    - name: Herstart SSH
+      ansible.builtin.service:
+        name: "{{ ssh_service }}"
+        state: restarted
